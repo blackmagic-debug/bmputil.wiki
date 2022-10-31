@@ -1,0 +1,78 @@
+# About
+
+## Purpose
+
+Bmputil is a tool for managing firmware for the [Black Magic Probe](https://github.com/blackmagic-debug/blackmagic) hardware. It arose to provide an all-in-one solution for use cases that [various scripts](https://github.com/blackmagic-debug/blackmagic/tree/main/scripts) and [dfu-util](https://dfu-util.sourceforge.net/) have historically provided, in additional to custom functionality like firmware settings. At the time of this writing, Bmputil is far from complete, but it already provides an out of the box "It Just Works" experience for flashing firmware to Black Magic Probe devices. See #usage for details on that.
+
+## Installation
+
+While precompiled binaries and installers are not yet available for download, Bmputil is designed to be simple to build from source. As Bmputil is written in Rust, it will require a Rust toolchain setup to compile from source. The instructions on [their website](https://www.rust-lang.org/tools/install) should get you started. After that, you can install this project with the following commands in a terminal:
+
+```sh
+git clone https://github.com/blackmagic-debug/bmputil
+cd bmputil
+cargo install --path .
+```
+
+### Windows
+
+On Windows, installation is the same — setting up a [Rust toolchain](https://www.rust-lang.org/tools/install), and running the above commands — but with one more prerequisite. You will need to install the [Windows Driver Kit 8.0 redistributable components](https://go.microsoft.com/fwlink/p/?LinkID=253170) (link from [this](https://learn.microsoft.com/en-us/windows-hardware/drivers/other-wdk-downloads) page).
+
+### Cross Compiling
+
+This project is designed with seamless cross compilation in mind. Cross compiling for Windows is actually the simplest, as [cargo-xwin](https://github.com/messense/cargo-xwin) will set up a Windows toolchain for you. You will only need to download and extract the WDK 8.0 redistributable components to some directory, and set the `WDK_DIR` environment variable to that directory. For example:
+
+```sh
+rustup target add x86_64-pc-windows-msvc
+wget --content-disposition "https://go.microsoft.com/fwlink/p/?LinkID=253170"
+msiextract wdfcoinstaller.msi
+mkdir -p ~/.local/opt/wdk
+mv "Program Files/Windows Kits/8.0" ~/.local/opt/wdk/8.0
+export WDK_DIR=~/.local/opt/wdk/8.0
+cargo xwin build --release --target=x86_64-pc-windows-msvc
+```
+
+For Linux and macOS targets, you will unfortunately need to setup a cross toolchain yourself. However with that done compiling Bmputil should be as simple as e.g. `cargo build --release --target=aarch64-apple-darwin`.
+
+For advanced details on how the cross compilation works for Windows targets behind the scenes, take a look at #internals.
+
+
+## Usage
+
+To start, you can see if Bmputil is working correctly by running `bmputil info` on the command line to display information about all detected Black Magic Probe devices. If you're on Windows and this is the first time you've run Bmputil then it will pop up a UAC prompt in order to install drivers for the Black Magic Probe device. If you want to know how the driver installation works behind the scenes, take a look at at #internals.
+
+The most useful operation Bmputil can perform at the moment is flashing firmware to a Black Magic Probe device. You can download firmware binaries at https://github.com/blackmagic-debug/blackmagic/releases. Bmputil supports binaries in raw binary (`.bin`) or ELF (`.elf`) formats. After downloading one of those, flashing that firmware can be done with the `bmputil flash <file>` command. For example, if you downloaded `blackmagic-native-v1_8_2.elf` to your "Downloads" folder, you could use the following commands:
+
+```sh
+cd Downloads
+bmputil flash blackmagic-native-v1_8_2.elf
+```
+
+
+## Internals
+
+### Project Structure
+
+The core of the logic is in `src/bmp.rs`, in the struct `BmpDevice`. The way these structs are typically constructed is a little involved, however. There is a simple `fn from_usb_device(device: rusb::Device<rusb::Context>) -> Result<Self, Error>` constructor, but Bmputil is designed to be able to handle cases where multiple Black Magic Probes are plugged in to the same machine, and to allow the user to filter these devices with command-line arguments, so construction in the codebase often involves the wrapper struct `BmpMatcher`. This struct stores a device index, serial number, and port (all optional), and uses those to filter the BMP devices that are attached to the machine. The method `find_matching_probes()` *then* constructs all matching BMP devices it found with `from_usb_device()`. The value `find_matching_probes()` returns is also a helper struct, `BmpMatchResults`, which contains all found devices, what devices it filtered out, and what errors it encountered along the way,
+
+The struct `BmpMatchResults` also contains helper functions for getting the found devices out of its results and printing helpful warnings to the console based on the results, so the user isn't confused e.g by a DeviceNotFound error because they passed the wrong `--serial`.
+
+For example, to find all attached BMPs with the serial number "FOOBARDEADBEEF":
+
+```rust
+let matcher = BmpMatcher {
+    index: None,
+    serial: Some(String::from("FOOBARDEADBEEF")),
+    port: None,
+};
+
+// Will print a warning to the console if the serial number filtered out the only BMP(s) connected to the system,
+// so the user hopefully isn't so confused by a DeviceNotFound error if they got the serial number wrong in `--serial`.
+let found_probes = matcher.find_matching_probes().pop_all()?;
+```
+
+Once a `BmpDevice` is constructed, flashing is done with the `BmpDevice::download()` method. This requires passing the firmware type, which can be detected automatically with `FirmwareType::detect_from_firmware()`, which parses the ARM vector table at the beginning of the firmware to determine where the binary is linked.
+
+After `download()` has finished, however, the physical device represented by the `BmpDevice` struct will reboot. With the device rebooted, the OS handles `BmpDevice` has will no longer be valid. `self` is not consumed by `download()`, but any further methods that require IO to the device will fail. You can use the free function `wait_for_probe_reboot()` with the port string the device was on (which can be retrieved with `BmpDevice::port()`) to re-create a `BmpDevice` for the newly rebooted Black Magic Probe device.
+
+Logic for handling the DFU protocol itself largely is handled by the [dfu-core](https://crates.io/crates/dfu-core) and [dfu-libusb](https://crates.io/crates/dfu-libusb) external library crates.
