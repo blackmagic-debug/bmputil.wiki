@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Bmputil is a tool for managing firmware for the [Black Magic Probe](https://github.com/blackmagic-debug/blackmagic) hardware. It arose to provide an all-in-one solution for use cases that [various scripts](https://github.com/blackmagic-debug/blackmagic/tree/main/scripts) and [dfu-util](https://dfu-util.sourceforge.net/) have historically provided, in additional to custom functionality like firmware settings. At the time of this writing, Bmputil is far from complete, but it already provides an out of the box "It Just Works" experience for flashing firmware to Black Magic Probe devices. See #usage for details on that.
+Bmputil is a tool for managing firmware for the [Black Magic Probe](https://github.com/blackmagic-debug/blackmagic) hardware. It arose to provide an all-in-one solution for use cases that [various scripts](https://github.com/blackmagic-debug/blackmagic/tree/main/scripts) and [dfu-util](https://dfu-util.sourceforge.net/) have historically provided, in additional to custom functionality like firmware settings. At the time of this writing, Bmputil is far from complete, but it already provides an out of the box "It Just Works" experience for flashing firmware to Black Magic Probe devices. See [Usage](#usage) for details on that.
 
 ## Installation
 
@@ -34,12 +34,12 @@ cargo xwin build --release --target=x86_64-pc-windows-msvc
 
 For Linux and macOS targets, you will unfortunately need to setup a cross toolchain yourself. However with that done compiling Bmputil should be as simple as e.g. `cargo build --release --target=aarch64-apple-darwin`.
 
-For advanced details on how the cross compilation works for Windows targets behind the scenes, take a look at #internals.
+For advanced details on how the cross compilation works for Windows targets behind the scenes, take a look at [Internals](#internals).
 
 
 ## Usage
 
-To start, you can see if Bmputil is working correctly by running `bmputil info` on the command line to display information about all detected Black Magic Probe devices. If you're on Windows and this is the first time you've run Bmputil then it will pop up a UAC prompt in order to install drivers for the Black Magic Probe device. If you want to know how the driver installation works behind the scenes, take a look at at #internals.
+To start, you can see if Bmputil is working correctly by running `bmputil info` on the command line to display information about all detected Black Magic Probe devices. If you're on Windows and this is the first time you've run Bmputil then it will pop up a UAC prompt in order to install drivers for the Black Magic Probe device. If you want to know how the driver installation works behind the scenes, take a look at at [Internals](#internals).
 
 The most useful operation Bmputil can perform at the moment is flashing firmware to a Black Magic Probe device. You can download firmware binaries at https://github.com/blackmagic-debug/blackmagic/releases. Bmputil supports binaries in raw binary (`.bin`) or ELF (`.elf`) formats. After downloading one of those, flashing that firmware can be done with the `bmputil flash <file>` command. For example, if you downloaded `blackmagic-native-v1_8_2.elf` to your "Downloads" folder, you could use the following commands:
 
