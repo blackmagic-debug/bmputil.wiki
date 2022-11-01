@@ -83,6 +83,47 @@ Though only code for the native Black Magic Probe platform is implemented at the
 3. Add match arms for the new platform VID/PIDs to the match expressions in the `BmpPlatform` functions `from_vid_pid()`, `runtime_ids()`, and `dfu_ids()`
 4. Add a match arm to the match expression in `BmpPlatform::load_address()` to indicate where firmware is loaded for that platform
 
+### Error Typing
+
+Unlike some Rust projects, Bmputil does not use a crate like anyhow for error construction and reporting. Instead, in `src/error.rs`, there is an `Error` struct and an associated `ErrorKind` enum like Rust's standard library `io` module. `ErrorKind` attempts to divide errors into top-level categories primarily meant for consumption by the *user* — the user should be able to understand what the error at least means, even if they don't understand why they're getting it. They should at least know what part of the attempted operation failed. The error types don't *hide* information, though — sources of errors (i.e. OS IO calls) are conserved in `Error` structs, and when reported to the user are printed as part of the error chain (and part of the backtrace, if compiled with a supported Rust version).
+
+Because of the separation between `Error` and `ErrorKind`, error construction looks a little different than in some Rust projects, but care has been taken to ensure it's both convenient and readable.
+
+To create an `Error` with no source error (i.e. a semantic error that doesn't come from something like a failed syscall), use the `.error()` method on the relevant `ErrorKind` variant. For example, to indicate that a BMP device was not found, you may write:
+```rust
+return Err(ErrorKind::DeviceNotFound.error());
+```
+
+To create an `Error` *with* a source error (such as a failed syscall or IO operation), use the `.error_from()` method on the relevant `ErrorKind` variant. For example:
+```rust
+let open_dev = || Err(std::io::Error::from(std::io::ErrorKind::TimedOut));
+open_dev().map_err(|io_error| ErrorKind::DeviceNotFound.error_from(io_error))?;
+```
+
+Some `ErrorKind` variants have a data field to give a little bit of extra information about what thing the error is relevant to. For example, `FirmwareFileIo` definition is `FirmwareFileIo(/** filename **/ Option<String>)`, allowing the programmer to indicate the name of the file that couldn't be read/written to/opened/etc. Ex:
+```rust
+let filename = String::from("firmware.elf");
+let firm_file = std::fs::File::open(&filename)
+    .map_err(|file_err| ErrorKind::FirmwareFileIo(Some(filename)))?;
+```
+
+Finally, `Error`s can have *context*, which is a string that indicates to the user the operation the error occurred in. To complete the above example:
+```rust
+let filename = String::from("firmware.elf");
+let firm_file = std::fs::File::open(&filename)
+    .map_err(|file_err| ErrorKind::FirmwareFileIo(Some(filename)).error_from(file_err))
+    .map_err(|e| e.with_ctx("determining firmware kind"))?;
+```
+On stable, this prints:
+```
+Error: (while determining firmware kind): failed to read firmware file firmware.elf
+Caused by: entity not found
+
+note: recompile with nightly toolchain and run with `RUST_BACKTRACE=1` environment variable to display a backtrace.
+```
+
+When constructing your errors, consider adding context so the user knows what step failed (and, if reasonable, why that step was being performed), and consider if the error has a source error that caused it. Anything with the bounds of `E: std::error::Error + Send + Sync + 'static` can be passed to `.error_from()`.
+
 ### Windows Compilation
 
 Compilation for Windows targets (whether you're on Windows or not) is internally a fair bit more complicated. This is largely because Bmputil on Windows depends on [libwdi](https://github.com/pbatard/libwdi), and the [Rust bindings crate](https://github.com/Qyriad/wdi-rs) also builds and statically links in libwdi as part of the build process. libusb-sys's [`build.rs`](https://github.com/Qyriad/wdi-rs/blob/main/libwdi-sys/build.rs) contains most of the complexity, which comes mostly from the following:
