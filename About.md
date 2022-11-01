@@ -20,7 +20,7 @@ On Windows, installation is the same — setting up a [Rust toolchain](https://w
 
 ### Cross Compiling
 
-This project is designed with seamless cross compilation in mind. Cross compiling for Windows is actually the simplest, as [cargo-xwin](https://github.com/messense/cargo-xwin) will set up a Windows toolchain for you. You will only need to download and extract the WDK 8.0 redistributable components to some directory, and set the `WDK_DIR` environment variable to that directory. For example:
+This project is designed with seamless cross compilation in mind. Cross compiling for Windows is actually the simplest, as [cargo-xwin](https://github.com/messense/cargo-xwin) will set up most of a Windows toolchain for you, though you will need a `clang` installation (MinGW-based toolchains do not work, as they fail to compile the external dependency [`libusb1-sys`](https://github.com/a1ien/rusb/tree/master/libusb1-sys)). You will only need to download and extract the WDK 8.0 redistributable components to some directory, and set the `WDK_DIR` environment variable to that directory. For example:
 
 ```sh
 rustup target add x86_64-pc-windows-msvc
@@ -76,3 +76,24 @@ Once a `BmpDevice` is constructed, flashing is done with the `BmpDevice::downloa
 After `download()` has finished, however, the physical device represented by the `BmpDevice` struct will reboot. With the device rebooted, the OS handles `BmpDevice` has will no longer be valid. `self` is not consumed by `download()`, but any further methods that require IO to the device will fail. You can use the free function `wait_for_probe_reboot()` with the port string the device was on (which can be retrieved with `BmpDevice::port()`) to re-create a `BmpDevice` for the newly rebooted Black Magic Probe device.
 
 Logic for handling the DFU protocol itself largely is handled by the [dfu-core](https://crates.io/crates/dfu-core) and [dfu-libusb](https://crates.io/crates/dfu-libusb) external library crates.
+
+### Windows Compilation
+
+Compilation for Windows targets (whether you're on Windows or not) is internally a fair bit more complicated. This is largely because Bmputil on Windows depends on [libwdi](https://github.com/pbatard/libwdi), and the [Rust bindings crate](https://github.com/Qyriad/wdi-rs) also builds and statically links in libwdi as part of the build process. libusb-sys's [`build.rs`](https://github.com/Qyriad/wdi-rs/blob/main/libwdi-sys/build.rs) contains most of the complexity, which comes mostly from the following:
+
+- libwdi's build process includes executable artifacts, which cc-rs does not support
+    - cargo-xwin, when cross compiling, also does not provide the linker arguments we need to link executables, so we have to infer them from the arguments we do get
+- libwdi's build process also includes a *host* executable artifact, which must be executed to generate headers
+- Some of libwdi's sources require patching to build under the conditions we need
+- On macOS, absolute paths tend to be misinterpreted by `clang-cl`, as paths like `/Users/foobar/some/path` get interpreted as MSVC's `/U` switch
+    - This one we solve with a slightly terrible hack of simply prepending a second `/` to absolute paths on macOS, becoming things like `//Users/foobar/some/path`
+
+libwdi-sys's build script is well commented, but here is an overview of the steps it takes:
+
+1. Completely copy all needed source files from the libwdi-sys submodule, patching the files that need to be patched (and converting the patch files from CRLF to LF if need be, to be independent of the users `core.autocrlf` Git config value)
+2. If cross compiling, copy libwdi's `config.h` to a separate directory so it can be included for host builds without overriding host system headers
+3. If cross compiling, grab the path to the WDK redistributable components from a `WDK_DIR` environment variable
+4. Compile the host binary `embedder` by asking `cc-rs` to do most of the work, and then converting the `cc::Build` to a `std::process::Command` and adding the necessary arguments
+5. Compile the target binary `installer_x64.exe`, using the same method as above, also parsing out the Windows SDK path from what cargo-xwin has given us if necessary, so the target binary can be linked
+6. Run the host binary created in step 4, which generates a header used in step 7
+7. Finally, compile `wdi.lib`
