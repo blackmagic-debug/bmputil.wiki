@@ -77,6 +77,12 @@ After `download()` has finished, however, the physical device represented by the
 
 Logic for handling the DFU protocol itself largely is handled by the [dfu-core](https://crates.io/crates/dfu-core) and [dfu-libusb](https://crates.io/crates/dfu-libusb) external library crates.
 
+Though only code for the native Black Magic Probe platform is implemented at the time of this writing, the codebase has scaffolding for supporting multiple different Black Magic Probe platforms, largely encapsulated in the enum `BmpPlatform`. Adding a new platform *should* roughly involve the following:
+1. Add a variant for the new platform to the `BmpPlatform` enum
+2. Add two new constants for the VID/PID pairs of the platform to match `pub const NATIVE_RUNTIME_VID_PID` and `pub const NATIVE_DFU_VID_PID
+3. Add match arms for the new platform VID/PIDs to the match expressions in the `BmpPlatform` functions `from_vid_pid()`, `runtime_ids()`, and `dfu_ids()`
+4. Add a match arm to the match expression in `BmpPlatform::load_address()` to indicate where firmware is loaded for that platform
+
 ### Windows Compilation
 
 Compilation for Windows targets (whether you're on Windows or not) is internally a fair bit more complicated. This is largely because Bmputil on Windows depends on [libwdi](https://github.com/pbatard/libwdi), and the [Rust bindings crate](https://github.com/Qyriad/wdi-rs) also builds and statically links in libwdi as part of the build process. libusb-sys's [`build.rs`](https://github.com/Qyriad/wdi-rs/blob/main/libwdi-sys/build.rs) contains most of the complexity, which comes mostly from the following:
