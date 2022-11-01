@@ -126,7 +126,7 @@ When constructing your errors, consider adding context so the user knows what st
 
 ### Windows Compilation
 
-Compilation for Windows targets (whether you're on Windows or not) is internally a fair bit more complicated. This is largely because Bmputil on Windows depends on [libwdi](https://github.com/pbatard/libwdi), and the [Rust bindings crate](https://github.com/Qyriad/wdi-rs) also builds and statically links in libwdi as part of the build process. libusb-sys's [`build.rs`](https://github.com/Qyriad/wdi-rs/blob/main/libwdi-sys/build.rs) contains most of the complexity, which comes mostly from the following:
+Compilation for Windows targets (whether you're on Windows or not) is internally a fair bit more complicated. This is largely because Bmputil on Windows depends on [libwdi](https://github.com/pbatard/libwdi), and the [Rust bindings crate](https://github.com/blackmagic-debug/wdi-rs) also builds and statically links in libwdi as part of the build process. libusb-sys's [`build.rs`](https://github.com/blackmagic-debug/wdi-rs/blob/main/libwdi-sys/build.rs) contains most of the complexity, which comes mostly from the following:
 
 - libwdi's build process includes executable artifacts, which cc-rs does not support
     - cargo-xwin, when cross compiling, also does not provide the linker arguments we need to link executables, so we have to infer them from the arguments we do get
