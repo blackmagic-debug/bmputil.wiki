@@ -79,7 +79,7 @@ Logic for handling the DFU protocol itself largely is handled by the [dfu-core](
 
 Though only code for the native Black Magic Probe platform is implemented at the time of this writing, the codebase has scaffolding for supporting multiple different Black Magic Probe platforms, largely encapsulated in the enum `BmpPlatform`. Adding a new platform *should* roughly involve the following:
 1. Add a variant for the new platform to the `BmpPlatform` enum
-2. Add two new constants for the VID/PID pairs of the platform to match `pub const NATIVE_RUNTIME_VID_PID` and `pub const NATIVE_DFU_VID_PID
+2. Add two new constants for the VID/PID pairs of the platform to match `pub const NATIVE_RUNTIME_VID_PID` and `pub const NATIVE_DFU_VID_PID`
 3. Add match arms for the new platform VID/PIDs to the match expressions in the `BmpPlatform` functions `from_vid_pid()`, `runtime_ids()`, and `dfu_ids()`
 4. Add a match arm to the match expression in `BmpPlatform::load_address()` to indicate where firmware is loaded for that platform
 
